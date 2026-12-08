@@ -1,0 +1,2141 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>燙傷急救小達人：沖脫泡蓋送 3D 模擬訓練</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 穩定版 CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #f0f9ff;
+      color: #0f172a;
+    }
+
+    /* 70:30 響應式切割版面 (桌機與橫向 iPad 為左右 70% : 30%，直向小螢幕自動上下分配) */
+    #app-shell {
+      display: flex;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    #viewport-pane {
+      position: relative;
+      width: 70%;
+      height: 100%;
+      background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 100%);
+      overflow: hidden;
+    }
+
+    #control-pane {
+      width: 30%;
+      height: 100%;
+      background-color: #ffffff;
+      border-left: 3px solid #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 20;
+    }
+
+    @media (max-width: 900px) and (orientation: portrait) {
+      #app-shell {
+        flex-direction: column;
+      }
+      #viewport-pane {
+        width: 100%;
+        height: 48%;
+      }
+      #control-pane {
+        width: 100%;
+        height: 52%;
+        border-left: none;
+        border-top: 3px solid #cbd5e1;
+      }
+    }
+
+    #three-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* 自訂捲軸 (右側工作分析面板) */
+    .custom-scroll::-webkit-scrollbar {
+      width: 8px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 8px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 8px;
+    }
+
+    /* 選項卡片特教高對比與大觸控熱區 */
+    .option-card {
+      min-height: 84px;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.2s ease, background-color 0.2s ease;
+    }
+    .option-card:active {
+      transform: scale(0.98);
+    }
+
+    /* 學習模式正確答案柔和呼吸高亮 */
+    @keyframes pulseHint {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
+        border-color: #10b981;
+      }
+      50% {
+        box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
+        border-color: #059669;
+      }
+    }
+    .learning-highlight {
+      animation: pulseHint 1.8s infinite;
+      background-color: #ecfdf5 !important;
+      border-width: 4px !important;
+      border-color: #10b981 !important;
+    }
+
+    /* 輕微搖晃動畫 (選錯迷思時溫和回饋) */
+    @keyframes gentleShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-6px); }
+      75% { transform: translateX(6px); }
+    }
+    .shake-card {
+      animation: gentleShake 0.35s ease;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== 開始與模式選擇覆蓋層 (Start Screen) ==================== -->
+  <div id="start-screen" class="fixed inset-0 z-50 bg-sky-900/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border-4 border-sky-300 p-6 sm:p-8 my-auto">
+      <!-- 標題區 -->
+      <div class="flex flex-col sm:flex-row items-center gap-4 border-b-2 border-slate-100 pb-5 mb-6">
+        <div class="w-20 h-20 rounded-2xl bg-amber-100 border-4 border-amber-400 flex items-center justify-center shrink-0 shadow-md">
+          <svg viewBox="0 0 64 64" class="w-14 h-14">
+            <circle cx="32" cy="32" r="28" fill="#fef3c7"/>
+            <path d="M22 38 C22 24, 34 14, 34 14 C34 14, 44 24, 44 38 C44 46, 38 50, 32 50 C26 50, 22 46, 22 38 Z" fill="#f97316"/>
+            <path d="M28 40 C28 32, 33 26, 33 26 C33 26, 38 32, 38 40 C38 44, 35 46, 33 46 C30 46, 28 44, 28 40 Z" fill="#fde047"/>
+            <rect x="40" y="14" width="16" height="16" rx="4" fill="#10b981"/>
+            <path d="M48 17 V27 M43 22 H53" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="text-center sm:text-left flex-1">
+          <span class="inline-block px-3 py-1 rounded-full bg-sky-100 text-sky-800 font-black text-sm mb-1">
+            餐飲安全與生活自理 3D 互動訓練
+          </span>
+          <h1 class="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight">
+            燙傷急救小達人：沖、脫、泡、蓋、送
+          </h1>
+          <p class="text-slate-600 font-bold text-base sm:text-lg mt-1">
+            情境：穿著長袖工作時，右手臂不小心被熱湯燙到了！我們一起來正確急救吧！
+          </p>
+        </div>
+      </div>
+
+      <!-- 三種鷹架學習模式卡片 -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <!-- 學習模式 -->
+        <button type="button" onclick="startGame('learning')" class="min-h-[120px] p-5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 active:scale-98 border-4 border-emerald-400 text-left flex flex-col justify-between shadow-md transition">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-3 py-1 rounded-xl bg-emerald-600 text-white font-black text-base">🌟 學習模式</span>
+              <span class="text-2xl">👀</span>
+            </div>
+            <p class="font-bold text-slate-800 text-base leading-relaxed">
+              顯示步驟提示、發光引導 3D 人物手臂與正確圖卡，一步一步跟著做。
+            </p>
+          </div>
+          <span class="mt-3 inline-block font-black text-emerald-700 text-lg">點我開始學習 ➔</span>
+        </button>
+
+        <!-- 練習模式 -->
+        <button type="button" onclick="startGame('practice')" class="min-h-[120px] p-5 rounded-2xl bg-sky-50 hover:bg-sky-100 active:scale-98 border-4 border-sky-400 text-left flex flex-col justify-between shadow-md transition">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-3 py-1 rounded-xl bg-sky-600 text-white font-black text-base">🎯 練習模式</span>
+              <span class="text-2xl">🤝</span>
+            </div>
+            <p class="font-bold text-slate-800 text-base leading-relaxed">
+              隱藏提示框，自己點擊 3D 人物或選出正確圖卡，選錯會有溫柔語音提醒。
+            </p>
+          </div>
+          <span class="mt-3 inline-block font-black text-sky-700 text-lg">點我開始練習 ➔</span>
+        </button>
+
+        <!-- 挑戰模式 -->
+        <button type="button" onclick="startGame('challenge')" class="min-h-[120px] p-5 rounded-2xl bg-amber-50 hover:bg-amber-100 active:scale-98 border-4 border-amber-400 text-left flex flex-col justify-between shadow-md transition">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-3 py-1 rounded-xl bg-amber-600 text-white font-black text-base">🏆 挑戰模式</span>
+              <span class="text-2xl">⚡</span>
+            </div>
+            <p class="font-bold text-slate-800 text-base leading-relaxed">
+              加入更多錯誤迷思干擾選項（如塗牙膏、敷冰塊），考驗正確判斷力！
+            </p>
+          </div>
+          <span class="mt-3 inline-block font-black text-amber-800 text-lg">點我接受挑戰 ➔</span>
+        </button>
+      </div>
+
+      <!-- 老師設定可折疊面板 -->
+      <div class="border-2 border-slate-200 rounded-2xl bg-slate-50 overflow-hidden">
+        <button type="button" onclick="toggleTeacherSettings()" class="w-full min-h-[56px] px-5 py-3 flex items-center justify-between font-black text-slate-700 hover:bg-slate-100 text-base sm:text-lg">
+          <span id="teacher-toggle-label">▶ 老師設定（調整回合數、計時加速、3D 互動操作與迷思干擾）</span>
+          <span class="text-sm font-bold text-slate-500">點擊展開 / 收合</span>
+        </button>
+
+        <div id="teacher-settings-body" class="hidden p-5 border-t-2 border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <!-- 每回合練習題數 -->
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200">
+            <label class="block font-black text-slate-700 text-sm mb-2">每回合完整演練次數</label>
+            <div class="flex gap-2">
+              <button type="button" onclick="setSetting('totalRounds', 1)" id="set-round-1" class="flex-1 min-h-[44px] rounded-lg font-black text-sm border-2 bg-sky-600 text-white border-sky-600">1 次</button>
+              <button type="button" onclick="setSetting('totalRounds', 3)" id="set-round-3" class="flex-1 min-h-[44px] rounded-lg font-black text-sm border-2 bg-white text-slate-700 border-slate-300">3 次</button>
+              <button type="button" onclick="setSetting('totalRounds', 5)" id="set-round-5" class="flex-1 min-h-[44px] rounded-lg font-black text-sm border-2 bg-white text-slate-700 border-slate-300">5 次</button>
+            </div>
+          </div>
+
+          <!-- 15 分鐘模擬計時加速秒數 -->
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200">
+            <label class="block font-black text-slate-700 text-sm mb-2">15 分鐘沖／泡計時加速</label>
+            <div class="flex gap-2">
+              <button type="button" onclick="setSetting('timerDuration', 3)" id="set-timer-3" class="flex-1 min-h-[44px] rounded-lg font-black text-sm border-2 bg-white text-slate-700 border-slate-300">3 秒</button>
+              <button type="button" onclick="setSetting('timerDuration', 5)" id="set-timer-5" class="flex-1 min-h-[44px] rounded-lg font-black text-sm border-2 bg-sky-600 text-white border-sky-600">5 秒</button>
+              <button type="button" onclick="setSetting('timerDuration', 8)" id="set-timer-8" class="flex-1 min-h-[44px] rounded-lg font-black text-sm border-2 bg-white text-slate-700 border-slate-300">8 秒</button>
+            </div>
+          </div>
+
+          <!-- 錯誤迷思干擾選項開關 -->
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200">
+            <label class="block font-black text-slate-700 text-sm mb-2">錯誤迷思干擾選項</label>
+            <button type="button" onclick="toggleMythOptions()" id="set-myth-btn" class="w-full min-h-[44px] rounded-lg font-black text-sm border-2 bg-emerald-600 text-white border-emerald-600">
+              已開啟迷思干擾圖卡
+            </button>
+          </div>
+
+          <!-- 迷思錯誤語音講解 -->
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200">
+            <label class="block font-black text-slate-700 text-sm mb-2">錯誤迷思語音說明</label>
+            <button type="button" onclick="toggleAutoExplain()" id="set-explain-btn" class="w-full min-h-[44px] rounded-lg font-black text-sm border-2 bg-emerald-600 text-white border-emerald-600">
+              開啟自動朗讀原因
+            </button>
+          </div>
+
+          <!-- 3D 人物互動操作模式 -->
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200 sm:col-span-2 lg:col-span-4">
+            <label class="block font-black text-slate-700 text-sm mb-2">3D 人物互動操作模式</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button type="button" onclick="setSetting('interactionFlow', 'dual')" id="set-flow-dual" class="min-h-[48px] py-2 px-3 rounded-lg font-black text-sm border-2 bg-sky-600 text-white border-sky-600">
+                雙軌自由模式（直接點 3D 人物 或 點右側圖卡皆可執行）
+              </button>
+              <button type="button" onclick="setSetting('interactionFlow', 'card_then_3d')" id="set-flow-card_then_3d" class="min-h-[48px] py-2 px-3 rounded-lg font-black text-sm border-2 bg-white text-slate-700 border-slate-300">
+                先選圖卡再實作（選對圖卡後，必須點擊 3D 人物執行動作）
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 主遊戲 70:30 分割畫面 ==================== -->
+  <div id="app-shell">
+    <!-- 左側 70%：Three.js 3D 廚房急救場景 -->
+    <div id="viewport-pane">
+      <canvas id="three-canvas"></canvas>
+
+      <!-- 左上角：目前模式與回合徽章 -->
+      <div class="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2 pointer-events-none">
+        <span id="hud-mode-badge" class="px-3.5 py-2 rounded-2xl bg-white/95 backdrop-blur shadow-md border-2 border-sky-300 font-black text-sky-900 text-sm sm:text-base">
+          🌟 學習模式
+        </span>
+        <span id="hud-round-badge" class="px-3.5 py-2 rounded-2xl bg-white/95 backdrop-blur shadow-md border-2 border-slate-200 font-black text-slate-700 text-sm sm:text-base">
+          第 1 / 1 回合
+        </span>
+      </div>
+
+      <!-- 右上角：3 顆不遮擋主畫面的懸浮功能按鈕 -->
+      <div class="absolute top-3 right-3 z-10 flex items-center gap-2">
+        <button type="button" onclick="openFormulaModal()" class="min-h-[56px] px-3.5 py-2 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 shadow-lg border-2 border-amber-600 font-black text-slate-900 text-sm sm:text-base flex items-center gap-1.5" title="查看五步驟口訣卡">
+          <span>📋</span>
+          <span class="hidden sm:inline">五步驟口訣</span>
+        </button>
+
+        <button type="button" onclick="toggleTTS()" id="tts-toggle-btn" class="min-h-[56px] px-3.5 py-2 rounded-2xl bg-white hover:bg-slate-100 active:scale-95 shadow-lg border-2 border-slate-300 font-black text-slate-800 text-sm sm:text-base flex items-center gap-1.5" title="開啟或關閉語音朗讀">
+          <span id="tts-icon">🔊</span>
+          <span id="tts-label" class="hidden sm:inline">語音開</span>
+        </button>
+
+        <button type="button" onclick="requestGoHome()" class="min-h-[56px] px-3.5 py-2 rounded-2xl bg-white hover:bg-rose-50 active:scale-95 shadow-lg border-2 border-slate-300 font-black text-slate-800 text-sm sm:text-base flex items-center gap-1.5" title="回到首頁">
+          <span>🏠</span>
+          <span class="hidden sm:inline">首頁</span>
+        </button>
+      </div>
+
+      <!-- 3D 場景底部情境旁白條 -->
+      <div id="scene-caption-box" class="absolute bottom-3 left-3 right-3 z-10 bg-slate-900/90 backdrop-blur text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span id="scene-emoji" class="text-2xl sm:text-3xl shrink-0">🍲</span>
+          <p id="scene-caption-text" class="font-bold text-sm sm:text-lg leading-snug">
+            情境：穿著長袖衣服工作時，右手臂不小心被熱湯燙到了！
+          </p>
+        </div>
+        <span class="hidden lg:inline-block text-xs text-sky-300 font-bold shrink-0">👆 可直接點擊 3D 人物或拖曳旋轉視角</span>
+      </div>
+
+      <!-- 快速倒數計時器懸浮卡片 (沖水 15 分鐘 / 泡水 15 分鐘時顯示) -->
+      <div id="timer-overlay" class="hidden absolute inset-0 z-20 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border-4 border-sky-400 text-center">
+          <div id="timer-icon" class="text-5xl mb-2">🚿</div>
+          <h3 id="timer-title" class="text-2xl font-black text-sky-900 mb-1">正在用流動冷水沖洗傷口</h3>
+          <p class="text-slate-600 font-bold text-base mb-4">持續降溫 15 分鐘，帶走皮膚深層熱能</p>
+
+          <!-- 模擬 15 分鐘數位時鐘顯示 -->
+          <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl py-4 px-5 mb-4">
+            <div class="text-xs font-black text-sky-700 uppercase tracking-wider mb-1">模擬急救計時器</div>
+            <div id="timer-clock-text" class="text-4xl sm:text-5xl font-black text-sky-700 tracking-wider font-mono">
+              00 分 00 秒
+            </div>
+            <div class="text-sm font-bold text-slate-500 mt-1">目標時間：15 分 00 秒</div>
+          </div>
+
+          <!-- 進度條 -->
+          <div class="w-full h-6 bg-slate-200 rounded-full overflow-hidden border-2 border-slate-300 p-0.5">
+            <div id="timer-progress-bar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-500 rounded-full transition-all duration-75" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 單回合完成慶祝覆蓋層 -->
+      <div id="round-complete-overlay" class="hidden absolute inset-0 z-20 bg-emerald-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-lg rounded-3xl p-6 sm:p-8 shadow-2xl border-4 border-emerald-400 text-center">
+          <div class="text-6xl mb-3">🏥⭐</div>
+          <h2 id="complete-title" class="text-2xl sm:text-3xl font-black text-emerald-800 mb-2">
+            太棒了！完成「沖、脫、泡、蓋、送」！
+          </h2>
+          <p id="complete-desc" class="text-slate-700 font-bold text-base sm:text-lg leading-relaxed mb-6">
+            你已經安全地幫傷者完成冷水降溫、剪開長袖、覆蓋無菌紗布並送到醫療院所治療！
+          </p>
+          <div class="flex flex-col sm:flex-row gap-3 justify-center">
+            <button type="button" onclick="handleNextRoundOrHome()" id="complete-primary-btn" class="min-h-[60px] px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black text-lg shadow-lg">
+              再練習一次 ➔
+            </button>
+            <button type="button" onclick="confirmGoHome()" class="min-h-[60px] px-6 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-800 font-black text-lg border-2 border-slate-300">
+              返回模式選單
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右側 30%：特教工作分析圖卡控制面板 -->
+    <aside id="control-pane">
+      <!-- 頂部：沖、脫、泡、蓋、送 五步驟進度條 -->
+      <div class="p-3 sm:p-4 bg-slate-50 border-b-2 border-slate-200 shrink-0">
+        <div class="flex items-center justify-between mb-2">
+          <span class="font-black text-slate-700 text-sm sm:text-base">急救工作分析進度</span>
+          <span id="step-counter-text" class="font-black text-sky-700 text-sm sm:text-base">步驟 1 / 5</span>
+        </div>
+        <div id="step-pills-container" class="grid grid-cols-5 gap-1.5">
+          <!-- 由 JS 動態生成 沖、脫、泡、蓋、送 進度膠囊 -->
+        </div>
+      </div>
+
+      <!-- 中間：當前步驟問題與選項圖卡捲動區 -->
+      <div class="flex-1 overflow-y-auto custom-scroll p-3 sm:p-4 space-y-3">
+        <!-- 步驟指令卡片 -->
+        <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-4">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span id="step-badge" class="px-3 py-1 rounded-xl bg-sky-600 text-white font-black text-sm">
+              步驟 1：沖
+            </span>
+            <button type="button" onclick="replayCurrentPrompt()" class="min-h-[44px] px-3 py-1.5 rounded-xl bg-white hover:bg-sky-100 active:scale-95 border-2 border-sky-300 text-sky-800 font-black text-xs sm:text-sm flex items-center gap-1 shadow-xs">
+              <span>🔊</span>
+              <span>重聽題目</span>
+            </button>
+          </div>
+          <h2 id="step-question" class="text-lg sm:text-xl font-black text-slate-900 leading-snug mt-1">
+            把手拿到水龍頭底下，打開水龍頭沖洗 15 分鐘
+          </h2>
+          <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-sky-200 text-xs font-black text-sky-700">
+            <span>👆</span>
+            <span id="step-3d-subhint">可直接點擊左側 3D 人物手臂 或 點選下方圖卡</span>
+          </div>
+        </div>
+
+        <!-- 學習模式專屬提示框 -->
+        <div id="learning-hint-box" class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3.5 flex items-start gap-2.5">
+          <span class="text-xl shrink-0">💡</span>
+          <p id="learning-hint-text" class="text-emerald-950 font-bold text-sm sm:text-base leading-snug">
+            提示：先用流動的冷水沖洗燙傷的手臂，幫皮膚降溫喔！
+          </p>
+        </div>
+
+        <!-- 即時回饋訊息橫幅 (答對鼓勵 / 選錯迷思溫和提醒) -->
+        <div id="feedback-banner" class="hidden rounded-2xl p-3.5 border-2 font-bold text-sm sm:text-base leading-snug">
+        </div>
+
+        <!-- 圖文選項卡片列表 -->
+        <div id="options-container" class="space-y-3 pb-4">
+          <!-- 由 JS 動態生成高對比插畫選項卡 -->
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ==================== 五步驟口訣卡彈窗 (Formula Modal) ==================== -->
+  <div id="formula-modal" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-2xl rounded-3xl p-6 shadow-2xl border-4 border-amber-400 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b-2 border-slate-100 pb-3 mb-4">
+        <h3 class="text-2xl font-black text-slate-900 flex items-center gap-2">
+          <span>📋</span>
+          <span>燙傷急救五步驟口訣：沖、脫、泡、蓋、送</span>
+        </h3>
+        <button type="button" onclick="closeFormulaModal()" class="min-w-[48px] min-h-[48px] rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-xl text-slate-700">✕</button>
+      </div>
+
+      <div class="space-y-3 mb-5">
+        <div class="p-3.5 rounded-2xl bg-sky-50 border-2 border-sky-200 flex items-center gap-3">
+          <span class="w-11 h-11 rounded-xl bg-sky-600 text-white font-black text-xl flex items-center justify-center shrink-0">1 沖</span>
+          <div>
+            <div class="font-black text-slate-900 text-lg">流動冷水沖洗 15 分鐘</div>
+            <div class="text-slate-600 font-bold text-sm">把手拿到水龍頭底下，打開冷水輕輕沖洗降溫。</div>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-200 flex items-center gap-3">
+          <span class="w-11 h-11 rounded-xl bg-amber-600 text-white font-black text-xl flex items-center justify-center shrink-0">2 脫</span>
+          <div>
+            <div class="font-black text-slate-900 text-lg">用剪刀小心剪開長袖衣物</div>
+            <div class="text-slate-600 font-bold text-sm">不可用力硬拉衣服，避免把水泡和皮膚扯破。</div>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-cyan-50 border-2 border-cyan-200 flex items-center gap-3">
+          <span class="w-11 h-11 rounded-xl bg-cyan-600 text-white font-black text-xl flex items-center justify-center shrink-0">3 泡</span>
+          <div>
+            <div class="font-black text-slate-900 text-lg">冷水盆浸泡 15 分鐘</div>
+            <div class="text-slate-600 font-bold text-sm">將手臂泡在乾淨冷水中繼續降溫（不可用冰塊直接敷）。</div>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-emerald-50 border-2 border-emerald-200 flex items-center gap-3">
+          <span class="w-11 h-11 rounded-xl bg-emerald-600 text-white font-black text-xl flex items-center justify-center shrink-0">4 蓋</span>
+          <div>
+            <div class="font-black text-slate-900 text-lg">覆蓋乾淨無菌紗布</div>
+            <div class="text-slate-600 font-bold text-sm">保護傷口防止細菌感染（不可塗牙膏、醬油或藥膏）。</div>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-rose-50 border-2 border-rose-200 flex items-center gap-3">
+          <span class="w-11 h-11 rounded-xl bg-rose-600 text-white font-black text-xl flex items-center justify-center shrink-0">5 送</span>
+          <div>
+            <div class="font-black text-slate-900 text-lg">儘速送到醫療院所</div>
+            <div class="text-slate-600 font-bold text-sm">請大人陪同或撥打 119 前往醫院由醫師專業治療。</div>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" onclick="closeFormulaModal()" class="w-full min-h-[56px] rounded-2xl bg-sky-600 hover:bg-sky-500 text-white font-black text-lg">
+        我知道了，繼續練習！
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 回首頁二次確認 Modal ==================== -->
+  <div id="home-confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border-4 border-slate-300 text-center">
+      <div class="text-5xl mb-3">🏠</div>
+      <h3 class="text-2xl font-black text-slate-900 mb-2">要回到模式選擇首頁嗎？</h3>
+      <p class="text-slate-600 font-bold text-base mb-6">目前的急救演練進度將會重新開始喔。</p>
+      <div class="flex gap-3">
+        <button type="button" onclick="closeHomeConfirm()" class="flex-1 min-h-[56px] rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-lg border-2 border-slate-300">
+          繼續留在這裡
+        </button>
+        <button type="button" onclick="confirmGoHome()" class="flex-1 min-h-[56px] rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-black text-lg">
+          確定回首頁
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 高對比彩色 SVG 插畫庫 (每張選項卡片皆配備清晰插畫)
+    // =========================================================================
+    const SVG_ICONS = {
+      // 步驟 1 正確：水龍頭流動冷水沖洗
+      faucet_wash: `
+        <svg viewBox="0 0 80 80" class="w-16 h-16 shrink-0">
+          <rect width="80" height="80" rx="16" fill="#e0f2fe"/>
+          <path d="M16 24 H44 V32 H54 V40 H44 V32 H16 Z" fill="#64748b"/>
+          <rect x="26" y="16" width="14" height="6" rx="3" fill="#0284c7"/>
+          <path d="M47 42 C45 50, 44 58, 45 64 M51 42 C51 50, 52 58, 51 64" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+          <path d="M14 62 Q34 54 58 60 Q64 63 60 68 Q36 66 14 68 Z" fill="#fed7aa" stroke="#ea580c" stroke-width="2"/>
+          <circle cx="48" cy="61" r="4" fill="#ef4444" opacity="0.75"/>
+        </svg>`,
+
+      // 錯誤迷思：塗牙膏
+      myth_toothpaste: `
+        <svg viewBox="0 0 80 80" class="w-16 h-16 shrink-0">
+          <rect width="80" height="80" rx="16" fill="#fef2f2"/>
+          <rect x="18" y="34" width="34" height="16" rx="4" transform="rotate(-25 35 42)" fill="#3b82f6"/>
+          <rect x="48" y="24" width="10" height="10" rx="2" transform="rotate(-25 53 29)" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+          <path d="M58 24 Q66 22 64 30 Q62 36 68 36" stroke="#38bdf8" stroke-width="5" fill="none" stroke-linecap="round"/>
+          <text x="40" y="70" text-anchor="middle" font-size="13" font-weight="900" fill="#dc2626">牙膏</text>
+        </svg>`,
+
+      // 錯誤迷思：直接敷冰塊
+      myth_ice: `
+        <svg viewBox="0 0 80 80" class="w-16 h-16 shrink-0">
+          <rect width="80" height="80" rx="16" fill="#eff6ff"/>
+          <rect x="18" y="24" width="24" height="24" rx="5" fill="#93c5fd" stroke="#2563eb" stroke-width="2.5"/>
+          <rect x="38" y="32" width="24" height="24" rx="5" fill="#bfdbfe" stroke="#2563eb" stroke-width="2.5"/>
+          <path d="M24 30 L32 38 M44 38 L52 46" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+          <text x="40" y="71" text-anchor="middle" font-size="13" font-weight="900" fill="#1d4ed8">冰塊</text>
+        </svg>`,
+
+      // 步驟 2 正確：剪刀剪開長袖衣物
+      scissors_cut: `
+        <svg viewBox="0 0 80 80" class="w-16 h-16 shrink-0">
+          <rect width="80" height="80" rx="16" fill="#fef3c7"/>
+          <path d="M12 46 L52 38 L56 56 L14 62 Z" fill="#60a5fa" stroke="#1d4ed8" stroke-width="2"/>
+          <path d="M36 36 L38 62" stroke="#ffffff" stroke-width="2.5" stroke-dasharray="4 3"/>
+          <circle cx="52" cy="18" r="6" fill="none" stroke="#dc2626" stroke-width="3.5"/>
+          <circle cx="64" cy="26" r="6" fill="none" stroke="#dc2626" stroke-width="3.5"/>
+          <path d="M48 22 L34 44 M58 28 L38 46" stroke="#475569" stroke-width="3.5" stroke-linecap="round"/>
+        </svg>`,
+
+      // 錯誤迷思：用力硬拉長袖衣服
+      myth_pull_sleeve: `
+        <svg viewBox="0 0 80 80" class="w-16 h-16 shrink-0">
+          <rect width="80" height="80" rx="16" fill="#fef2f2"/>
+          <path d="M16 42 L48 36 L52 54 L18 58 Z" fill="#60a5fa"/>
+          <path d="M52 44 H68 M62 38 L68 44 L62 50" stroke="#dc2626" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="40" y="71" text-anchor="middle" font-size="12" font-weight="900" fill="#dc2626">硬拉扯開</text>
+        </svg>`,
+
+      // 步驟 3 正確：冷水盆浸泡手臂 15 分鐘
+      basin_soak: `
+        <svg viewBox="0 0 80 80" class="w-16 h-16 shrink-0">
+          <rect width="80" height="80" rx="16" fill="#ecfeff"/>
+          <path d="M14 42 H66 L60 66 H20 Z" fill="#0284c7"/>
+          <path d="M16 44 Q28 40 40 44 T64 44" stroke="#bae6fd" stroke-width="3.5" fill="none"/>
+          <path d="M22 18 L36 48 Q40 54 46 48 L52 34" stroke="#f97316" stroke-width="8" fill="none" stroke-linecap="round"/>
+        </svg>`,
+
+      // 錯誤迷思：塗醬油或偏方
+      myth_soy_sauce: `
+        <svg viewBox="0 0 80 80" class="w-16 h-16 shrink-0">
+          <rect width="80" height="80" rx="16" fill="#fef2f2"/>
+          <rect x="30" y="24" width="20" height="34" rx="5" fill="#451a03"/>
+          <rect x="35" y="14" width="10" height="10" rx="2" fill="#dc2626"/>
+          <rect x="33" y="34" width="14" height="12" fill="#fef3c7"/>
+          <text x="40" y="71" text-anchor="middle" font-size="12" font-weight="900" fill="#991b1b">塗醬油</text>
+        </svg>`,
+
+      // 步驟 4 正確：覆蓋乾淨無菌紗布
+      clean_gauze: `
+        <svg viewBox="0 0 80 80" class="w-16 h-16 shrink-0">
+          <rect width="80" height="80" rx="16" fill="#ecfdf5"/>
+          <path d="M14 48 Q40 38 66 46 L64 60 Q40 54 16 62 Z" fill="#fed7aa" stroke="#ea580c" stroke-width="2"/>
+          <rect x="28" y="36" width="24" height="22" rx="4" fill="#ffffff" stroke="#10b981" stroke-width="3"/>
+          <path d="M33 42 H47 M33 47 H47 M33 52 H47" stroke="#cbd5e1" stroke-width="2"/>
+        </svg>`,
+
+      // 錯誤迷思：用針刺破水泡
+      myth_pop_blister: `
+        <svg viewBox="0 0 80 80" class="w-16 h-16 shrink-0">
+          <rect width="80" height="80" rx="16" fill="#fef2f2"/>
+          <path d="M16 56 Q40 44 64 56 Z" fill="#fed7aa"/>
+          <circle cx="40" cy="48" r="9" fill="#fde047" stroke="#ea580c" stroke-width="2"/>
+          <line x1="56" y1="20" x2="43" y2="42" stroke="#475569" stroke-width="3" stroke-linecap="round"/>
+          <text x="40" y="71" text-anchor="middle" font-size="12" font-weight="900" fill="#dc2626">刺破水泡</text>
+        </svg>`,
+
+      // 步驟 5 正確：送到醫療院所
+      hospital_send: `
+        <svg viewBox="0 0 80 80" class="w-16 h-16 shrink-0">
+          <rect width="80" height="80" rx="16" fill="#ffe4e6"/>
+          <rect x="18" y="20" width="44" height="44" rx="8" fill="#ffffff" stroke="#e11d48" stroke-width="3"/>
+          <path d="M40 28 V48 M30 38 H50" stroke="#e11d48" stroke-width="6" stroke-linecap="round"/>
+          <rect x="34" y="52" width="12" height="12" fill="#fda4af"/>
+        </svg>`,
+
+      // 錯誤迷思：不看醫生直接回家睡覺
+      myth_ignore_sleep: `
+        <svg viewBox="0 0 80 80" class="w-16 h-16 shrink-0">
+          <rect width="80" height="80" rx="16" fill="#f1f5f9"/>
+          <rect x="16" y="42" width="48" height="16" rx="4" fill="#94a3b8"/>
+          <circle cx="26" cy="36" r="7" fill="#fed7aa"/>
+          <text x="52" y="28" font-size="14" font-weight="900" fill="#475569">Zzz</text>
+          <text x="40" y="71" text-anchor="middle" font-size="12" font-weight="900" fill="#475569">不就醫睡覺</text>
+        </svg>`
+    };
+
+    // =========================================================================
+    // 2. 五步驟急救工作分析題庫 (沖、脫、泡、蓋、送)
+    // =========================================================================
+    const FIRST_AID_STEPS = [
+      {
+        id: 'rinse',
+        shortLabel: '1.沖',
+        title: '步驟 1：沖',
+        question: '把手拿到水龍頭底下，打開水龍頭沖洗 15 分鐘',
+        hint: '提示：先點擊 3D 人物手臂或下方圖卡，打開水龍頭用流動冷水沖洗 15 分鐘！',
+        sceneEmoji: '🚿',
+        sceneCaption: '步驟 1【沖】：將燙傷的右手臂移到水龍頭底下，用流動冷水持續沖洗 15 分鐘降溫！',
+        hasTimer: true,
+        timerTitle: '步驟 1【沖】：流動冷水沖洗傷口',
+        timerIcon: '🚿',
+        options: [
+          {
+            id: 'opt_rinse_correct',
+            label: '打開水龍頭，用冷水沖洗 15 分鐘',
+            subLabel: '流動冷水可以快速帶走熱能，減少皮膚傷害',
+            icon: 'faucet_wash',
+            isCorrect: true,
+            isMyth: false,
+            feedback: '答對了！用流動冷水沖洗 15 分鐘，能幫燙傷的手臂快速降溫！'
+          },
+          {
+            id: 'opt_rinse_toothpaste',
+            label: '在燙傷的手臂上塗滿牙膏',
+            subLabel: '錯誤迷思：牙膏會把熱氣悶住，還會引起細菌感染',
+            icon: 'myth_toothpaste',
+            isCorrect: false,
+            isMyth: true,
+            feedback: '牙膏會把熱氣封在皮膚裡面，還可能造成傷口發炎喔！要先用冷水沖洗。'
+          },
+          {
+            id: 'opt_rinse_ice',
+            label: '直接拿冷凍冰塊壓在傷口上',
+            subLabel: '錯誤迷思：冰塊溫度太低會造成皮膚凍傷',
+            icon: 'myth_ice',
+            isCorrect: false,
+            isMyth: true,
+            feedback: '冰塊太冰了，直接敷在燙傷皮膚上會造成二度凍傷！請改用流動冷水沖洗。'
+          }
+        ]
+      },
+      {
+        id: 'remove',
+        shortLabel: '2.脫',
+        title: '步驟 2：脫',
+        question: '將手臂的衣物用剪刀剪開',
+        hint: '提示：因為穿著長袖，直接拉扯會弄破水泡，請點擊 3D 人物手臂或圖卡用剪刀小心剪開！',
+        sceneEmoji: '✂️',
+        sceneCaption: '步驟 2【脫】：長袖衣物沾黏在傷口上，用剪刀小心剪開袖口，避免硬拉扯破水泡！',
+        hasTimer: false,
+        options: [
+          {
+            id: 'opt_remove_correct',
+            label: '用剪刀小心剪開長袖衣物',
+            subLabel: '安全移除衣物，避免拉扯燙傷的皮膚',
+            icon: 'scissors_cut',
+            isCorrect: true,
+            isMyth: false,
+            feedback: '做得很棒！用剪刀小心把長袖剪開，就不會把水泡扯破了！'
+          },
+          {
+            id: 'opt_remove_pull',
+            label: '用力把長袖衣服直接硬扯下來',
+            subLabel: '錯誤迷思：硬拉會把燙傷的水泡和表皮一起扯破',
+            icon: 'myth_pull_sleeve',
+            isCorrect: false,
+            isMyth: true,
+            feedback: '不可以硬拉長袖喔！直接拉扯會把水泡弄破，應該用剪刀小心剪開。'
+          },
+          {
+            id: 'opt_remove_soysauce',
+            label: '在長袖上面倒醬油或沙拉油',
+            subLabel: '錯誤迷思：醬油與油脂會污染傷口並阻礙散熱',
+            icon: 'myth_soy_sauce',
+            isCorrect: false,
+            isMyth: true,
+            feedback: '醬油和油脂會讓傷口細菌感染，也會影響醫生檢查喔！請用剪刀剪開長袖。'
+          }
+        ]
+      },
+      {
+        id: 'soak',
+        shortLabel: '3.泡',
+        title: '步驟 3：泡',
+        question: '將手臂泡在冷水 15 分鐘',
+        hint: '提示：剪開長袖後，點擊 3D 人物手臂或下方圖卡，把受傷手臂泡進藍色冷水盆 15 分鐘！',
+        sceneEmoji: '🥣',
+        sceneCaption: '步驟 3【泡】：將剪開袖口的手臂放入乾淨冷水盆中浸泡 15 分鐘，持續冷卻止痛！',
+        hasTimer: true,
+        timerTitle: '步驟 3【泡】：冷水盆浸泡手臂降溫',
+        timerIcon: '🥣',
+        options: [
+          {
+            id: 'opt_soak_correct',
+            label: '將手臂泡在乾淨冷水中 15 分鐘',
+            subLabel: '持續冷卻舒緩疼痛，防止熱度繼續往深層擴散',
+            icon: 'basin_soak',
+            isCorrect: true,
+            isMyth: false,
+            feedback: '太棒了！把手臂泡在冷水中 15 分鐘，能讓皮膚繼續降溫、減輕疼痛！'
+          },
+          {
+            id: 'opt_soak_blister',
+            label: '拿針把燙傷的水泡刺破擠出水',
+            subLabel: '錯誤迷思：水泡皮是天然保護膜，刺破容易嚴重感染',
+            icon: 'myth_pop_blister',
+            isCorrect: false,
+            isMyth: true,
+            feedback: '千萬不要自己刺破水泡！水泡皮能保護傷口不被細菌感染，請先泡在冷水中。'
+          },
+          {
+            id: 'opt_soak_ice',
+            label: '把整桶冰塊倒進盆子裡冰敷',
+            subLabel: '錯誤迷思：過度冰敷會使血管收縮、組織壞死',
+            icon: 'myth_ice',
+            isCorrect: false,
+            isMyth: true,
+            feedback: '不需要加冰塊喔！使用一般的乾淨冷水浸泡 15 分鐘最安全有效。'
+          }
+        ]
+      },
+      {
+        id: 'cover',
+        shortLabel: '4.蓋',
+        title: '步驟 4：蓋',
+        question: '以乾淨的紗布覆蓋傷口',
+        hint: '提示：泡完冷水後，點擊 3D 人物手臂或下方圖卡，用乾淨無菌紗布輕輕蓋住傷口！',
+        sceneEmoji: '🩹',
+        sceneCaption: '步驟 4【蓋】：使用乾淨無菌的紗布輕輕覆蓋燙傷手臂，保持清潔並防止細菌感染！',
+        hasTimer: false,
+        options: [
+          {
+            id: 'opt_cover_correct',
+            label: '以乾淨的無菌紗布輕輕覆蓋傷口',
+            subLabel: '隔絕空氣與灰塵，保護傷口不被感染',
+            icon: 'clean_gauze',
+            isCorrect: true,
+            isMyth: false,
+            feedback: '非常正確！用乾淨的無菌紗布蓋住傷口，可以保護皮膚不被細菌感染！'
+          },
+          {
+            id: 'opt_cover_toothpaste',
+            label: '先塗一層厚厚的牙膏再包起來',
+            subLabel: '錯誤迷思：牙膏含有刺激成分，會讓傷口惡化',
+            icon: 'myth_toothpaste',
+            isCorrect: false,
+            isMyth: true,
+            feedback: '傷口上不可以塗任何牙膏或偏方喔！直接用乾淨無菌紗布覆蓋就好。'
+          },
+          {
+            id: 'opt_cover_soysauce',
+            label: '抹一點醬油或藥膏再蓋衛生紙',
+            subLabel: '錯誤迷思：衛生紙纖維會黏在傷口上難以清理',
+            icon: 'myth_soy_sauce',
+            isCorrect: false,
+            isMyth: true,
+            feedback: '衛生紙容易黏在傷口上，醬油會造成感染，請使用乾淨的無菌紗布覆蓋！'
+          }
+        ]
+      },
+      {
+        id: 'send',
+        shortLabel: '5.送',
+        title: '步驟 5：送',
+        question: '送到醫療院所',
+        hint: '提示：最後一步！點擊 3D 人物或下方圖卡，趕快送到醫院或診所讓醫生治療！',
+        sceneEmoji: '🏥',
+        sceneCaption: '步驟 5【送】：完成包紮後，儘速前往醫療院所由專業醫師檢查與治療！',
+        hasTimer: false,
+        options: [
+          {
+            id: 'opt_send_correct',
+            label: '儘速送到醫療院所請醫師治療',
+            subLabel: '請家人、老師陪同就醫，或撥打 119 協助',
+            icon: 'hospital_send',
+            isCorrect: true,
+            isMyth: false,
+            feedback: '恭喜完成！趕快送到醫療院所讓醫師治療，就是最標準的燙傷急救！'
+          },
+          {
+            id: 'opt_send_sleep',
+            label: '不用看醫生，直接回家睡覺休息',
+            subLabel: '錯誤迷思：延誤就醫可能導致傷口感染或留下嚴重疤痕',
+            icon: 'myth_ignore_sleep',
+            isCorrect: false,
+            isMyth: true,
+            feedback: '燙傷處理好之後，一定要送到醫療院所讓醫師檢查才安全喔！'
+          },
+          {
+            id: 'opt_send_blister',
+            label: '回家自己把水泡剪掉再貼 OK 繃',
+            subLabel: '錯誤迷思：自行剪除水泡極易引發蜂窩性組織炎',
+            icon: 'myth_pop_blister',
+            isCorrect: false,
+            isMyth: true,
+            feedback: '千萬不可以自己剪水泡！請立即前往醫療院所交給專業醫師處理。'
+          }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 3. 遊戲狀態與老師設定
+    // =========================================================================
+    const state = {
+      mode: 'learning',          // 'learning' | 'practice' | 'challenge'
+      currentStepIndex: 0,       // 0 ~ 4
+      currentRound: 1,
+      totalRounds: 1,
+      timerDuration: 5,          // 模擬 15 分鐘所需的真實秒數 (預設 5 秒)
+      enableMythOptions: true,   // 是否顯示錯誤迷思干擾選項
+      autoExplainMyth: true,     // 是否自動語音朗讀錯誤迷思原因
+      interactionFlow: 'dual',   // 'dual' | 'card_then_3d'
+      cardSelectedForStep: false,
+      ttsEnabled: true,
+      isLocked: false,
+      teacherPanelOpen: false,
+      activeTimerInterval: null,
+      activeStepTimeout: null,
+      // 3D 動畫目標狀態
+      animState: {
+        armTargetPos: new THREE.Vector3(0.45, 1.35, 0.35),
+        armTargetRotZ: 0.25,
+        waterFlowing: false,
+        scissorsActive: false,
+        scissorsProgress: 0,
+        sleeveCut: false,
+        gauzeVisible: false,
+        hospitalMode: false,
+        headShakeTime: 0
+      }
+    };
+
+    // =========================================================================
+    // 4. Web Audio API 溫和音效與台灣國語語音朗讀 (zh-TW)
+    // =========================================================================
+    let audioCtx = null;
+
+    function playSound(type) {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'correct') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.1);
+          osc.frequency.setValueAtTime(783.99, now + 0.2);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+          osc.start(now);
+          osc.stop(now + 0.45);
+        } else if (type === 'gentle_retry') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(330, now);
+          osc.frequency.setValueAtTime(293.66, now + 0.14);
+          gain.gain.setValueAtTime(0.11, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+          osc.start(now);
+          osc.stop(now + 0.32);
+        } else if (type === 'snip') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(880, now);
+          osc.frequency.exponentialRampToValueAtTime(420, now + 0.12);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.start(now);
+          osc.stop(now + 0.14);
+        } else if (type === 'complete') {
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, idx) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = 'sine';
+            o.frequency.setValueAtTime(freq, now + idx * 0.12);
+            g.gain.setValueAtTime(0.16, now + idx * 0.12);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.4);
+            o.connect(g);
+            g.connect(audioCtx.destination);
+            o.start(now + idx * 0.12);
+            o.stop(now + idx * 0.12 + 0.4);
+          });
+        }
+      } catch (e) {
+        // 忽略靜音環境限制
+      }
+    }
+
+    function speakText(text) {
+      if (!state.ttsEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'zh-TW';
+        utter.rate = 0.92;
+        utter.pitch = 1.05;
+
+        const voices = window.speechSynthesis.getVoices();
+        const twVoice = voices.find(v => v.lang.includes('zh-TW') || v.lang.includes('zh_TW'));
+        if (twVoice) utter.voice = twVoice;
+
+        window.speechSynthesis.speak(utter);
+      } catch (e) {
+        // 忽略語音異常
+      }
+    }
+
+    function toggleTTS() {
+      state.ttsEnabled = !state.ttsEnabled;
+      const icon = document.getElementById('tts-icon');
+      const label = document.getElementById('tts-label');
+      if (state.ttsEnabled) {
+        icon.textContent = '🔊';
+        label.textContent = '語音開';
+        replayCurrentPrompt();
+      } else {
+        icon.textContent = '🔇';
+        label.textContent = '語音關';
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      }
+    }
+
+    function replayCurrentPrompt() {
+      const step = FIRST_AID_STEPS[state.currentStepIndex];
+      speakText(`${step.title}。${step.question}`);
+    }
+
+    // =========================================================================
+    // 5. 老師設定面板控制邏輯
+    // =========================================================================
+    function toggleTeacherSettings() {
+      state.teacherPanelOpen = !state.teacherPanelOpen;
+      const body = document.getElementById('teacher-settings-body');
+      const label = document.getElementById('teacher-toggle-label');
+      if (state.teacherPanelOpen) {
+        body.classList.remove('hidden');
+        label.textContent = '▼ 老師設定（調整回合數、計時加速、3D 互動操作與迷思干擾）';
+      } else {
+        body.classList.add('hidden');
+        label.textContent = '▶ 老師設定（調整回合數、計時加速、3D 互動操作與迷思干擾）';
+      }
+    }
+
+    function setSetting(key, val) {
+      state[key] = val;
+      if (key === 'totalRounds') {
+        [1, 3, 5].forEach(r => {
+          const btn = document.getElementById(`set-round-${r}`);
+          btn.className = r === val
+            ? 'flex-1 min-h-[44px] rounded-lg font-black text-sm border-2 bg-sky-600 text-white border-sky-600'
+            : 'flex-1 min-h-[44px] rounded-lg font-black text-sm border-2 bg-white text-slate-700 border-slate-300';
+        });
+      } else if (key === 'timerDuration') {
+        [3, 5, 8].forEach(s => {
+          const btn = document.getElementById(`set-timer-${s}`);
+          btn.className = s === val
+            ? 'flex-1 min-h-[44px] rounded-lg font-black text-sm border-2 bg-sky-600 text-white border-sky-600'
+            : 'flex-1 min-h-[44px] rounded-lg font-black text-sm border-2 bg-white text-slate-700 border-slate-300';
+        });
+      } else if (key === 'interactionFlow') {
+        ['dual', 'card_then_3d'].forEach(f => {
+          const btn = document.getElementById(`set-flow-${f}`);
+          btn.className = f === val
+            ? 'min-h-[48px] py-2 px-3 rounded-lg font-black text-sm border-2 bg-sky-600 text-white border-sky-600'
+            : 'min-h-[48px] py-2 px-3 rounded-lg font-black text-sm border-2 bg-white text-slate-700 border-slate-300';
+        });
+      }
+    }
+
+    function toggleMythOptions() {
+      state.enableMythOptions = !state.enableMythOptions;
+      const btn = document.getElementById('set-myth-btn');
+      if (state.enableMythOptions) {
+        btn.textContent = '已開啟迷思干擾圖卡';
+        btn.className = 'w-full min-h-[44px] rounded-lg font-black text-sm border-2 bg-emerald-600 text-white border-emerald-600';
+      } else {
+        btn.textContent = '已關閉迷思干擾圖卡';
+        btn.className = 'w-full min-h-[44px] rounded-lg font-black text-sm border-2 bg-slate-200 text-slate-700 border-slate-300';
+      }
+    }
+
+    function toggleAutoExplain() {
+      state.autoExplainMyth = !state.autoExplainMyth;
+      const btn = document.getElementById('set-explain-btn');
+      if (state.autoExplainMyth) {
+        btn.textContent = '開啟自動朗讀原因';
+        btn.className = 'w-full min-h-[44px] rounded-lg font-black text-sm border-2 bg-emerald-600 text-white border-emerald-600';
+      } else {
+        btn.textContent = '關閉自動朗讀原因';
+        btn.className = 'w-full min-h-[44px] rounded-lg font-black text-sm border-2 bg-slate-200 text-slate-700 border-slate-300';
+      }
+    }
+
+    // =========================================================================
+    // 6. 彈窗與導航控制 (清除殘留計時器防呆)
+    // =========================================================================
+    function clearAsyncTimers() {
+      if (state.activeTimerInterval) {
+        clearInterval(state.activeTimerInterval);
+        state.activeTimerInterval = null;
+      }
+      if (state.activeStepTimeout) {
+        clearTimeout(state.activeStepTimeout);
+        state.activeStepTimeout = null;
+      }
+    }
+
+    function openFormulaModal() {
+      document.getElementById('formula-modal').classList.remove('hidden');
+      speakText('燙傷急救五步驟口訣：一、沖冷水十五分鐘；二、剪刀剪開衣物；三、泡冷水十五分鐘；四、蓋上乾淨紗布；五、送到醫療院所。');
+    }
+
+    function closeFormulaModal() {
+      document.getElementById('formula-modal').classList.add('hidden');
+    }
+
+    function requestGoHome() {
+      document.getElementById('home-confirm-modal').classList.remove('hidden');
+    }
+
+    function closeHomeConfirm() {
+      document.getElementById('home-confirm-modal').classList.add('hidden');
+    }
+
+    function confirmGoHome() {
+      clearAsyncTimers();
+      state.isLocked = false;
+      closeHomeConfirm();
+      document.getElementById('round-complete-overlay').classList.add('hidden');
+      document.getElementById('timer-overlay').classList.add('hidden');
+      document.getElementById('start-screen').classList.remove('hidden');
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    }
+
+    // =========================================================================
+    // 7. Three.js 3D 廚房急救場景與角色互動模型 (含 Raycaster 直接點擊與發光引導)
+    // =========================================================================
+    let scene, camera, renderer;
+    let characterGroup, headGroup, injuredArmPivot, longSleeveMesh, burnSpotMesh, gauzeMesh;
+    let waterParticles = [];
+    let steamParticles = [];
+    let scissorsGroup, hospitalSignGroup;
+    let interactiveTargets = [];
+    let highlightRingMesh = null;
+    let floatingPromptSprite = null;
+    let floatingPromptCanvas = null;
+    let floatingPromptTexture = null;
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+
+    let cameraAngle = { theta: 0.35, phi: 1.05, radius: 5.2 };
+    let isDraggingCam = false;
+    let pointerDownPos = { x: 0, y: 0 };
+    let prevPointer = { x: 0, y: 0 };
+    let hoveredTarget = null;
+
+    // 註冊 3D 隱形大熱區 Hitbox (特教觸控防呆優化)
+    function register3DHitbox(parentObj, sizeVec, offsetVec, actionId, labelText) {
+      const hitGeo = new THREE.BoxGeometry(sizeVec.x, sizeVec.y, sizeVec.z);
+      const hitMat = new THREE.MeshBasicMaterial({
+        color: 0x10b981,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false
+      });
+      const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+      hitMesh.position.copy(offsetVec);
+      hitMesh.userData = {
+        actionId,
+        labelText,
+        anchorObj: parentObj
+      };
+      parentObj.add(hitMesh);
+      interactiveTargets.push(hitMesh);
+      return hitMesh;
+    }
+
+    function initThreeScene() {
+      const canvas = document.getElementById('three-canvas');
+      const container = document.getElementById('viewport-pane');
+      interactiveTargets = [];
+      waterParticles = [];
+      steamParticles = [];
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xe0f2fe);
+      scene.fog = new THREE.Fog(0xe0f2fe, 9, 22);
+
+      camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+      updateCameraOrbit();
+
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      // 柔和明亮的環境光與主光源
+      const hemiLight = new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.9);
+      hemiLight.position.set(0, 8, 0);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+      dirLight.position.set(4, 7, 5);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      scene.add(dirLight);
+
+      // 1. 廚房地板與明亮瓷磚牆面
+      const floorMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(14, 14),
+        new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.8 })
+      );
+      floorMesh.rotation.x = -Math.PI / 2;
+      floorMesh.receiveShadow = true;
+      scene.add(floorMesh);
+
+      const wallMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(10, 4.5, 0.2),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 })
+      );
+      wallMesh.position.set(0, 2.25, -1.35);
+      wallMesh.receiveShadow = true;
+      scene.add(wallMesh);
+
+      // 牆面裝飾藍色腰線
+      const tileStripe = new THREE.Mesh(
+        new THREE.BoxGeometry(10, 0.18, 0.22),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8 })
+      );
+      tileStripe.position.set(0, 1.55, -1.34);
+      scene.add(tileStripe);
+
+      // 2. 不鏽鋼廚房流理台
+      const counterGroup = new THREE.Group();
+      const cabinet = new THREE.Mesh(
+        new THREE.BoxGeometry(4.2, 1.0, 1.2),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 })
+      );
+      cabinet.position.set(0, 0.5, -0.65);
+      cabinet.castShadow = true;
+      cabinet.receiveShadow = true;
+      counterGroup.add(cabinet);
+
+      const counterTop = new THREE.Mesh(
+        new THREE.BoxGeometry(4.3, 0.08, 1.28),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.55, roughness: 0.25 })
+      );
+      counterTop.position.set(0, 1.04, -0.65);
+      counterTop.receiveShadow = true;
+      counterGroup.add(counterTop);
+      scene.add(counterGroup);
+
+      // 左側水槽與銀色水龍頭 (步驟 1「沖」的位置：X = -1.25, Z = -0.65)
+      const sinkBasin = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.04, 0.72),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.2 })
+      );
+      sinkBasin.position.set(-1.25, 1.07, -0.65);
+      counterGroup.add(sinkBasin);
+
+      const faucetMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.15 });
+      const faucetPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 16), faucetMat);
+      faucetPipe.position.set(-1.25, 1.28, -0.95);
+      counterGroup.add(faucetPipe);
+
+      const faucetSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.28, 16), faucetMat);
+      faucetSpout.rotation.x = Math.PI / 2.4;
+      faucetSpout.position.set(-1.25, 1.44, -0.83);
+      counterGroup.add(faucetSpout);
+
+      const faucetHandle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.04), new THREE.MeshStandardMaterial({ color: 0x0284c7 }));
+      faucetHandle.position.set(-1.12, 1.48, -0.95);
+      counterGroup.add(faucetHandle);
+
+      // 水龍頭大熱區 (支援直接點擊水龍頭執行步驟 1「沖」)
+      const faucetAnchor = new THREE.Group();
+      faucetAnchor.position.set(-1.25, 1.38, -0.82);
+      counterGroup.add(faucetAnchor);
+      register3DHitbox(faucetAnchor, new THREE.Vector3(0.7, 0.7, 0.7), new THREE.Vector3(0, 0, 0), 'faucet', '水龍頭');
+
+      // 水流粒子群
+      const dropGeo = new THREE.SphereGeometry(0.028, 8, 8);
+      const dropMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 });
+      for (let i = 0; i < 28; i++) {
+        const drop = new THREE.Mesh(dropGeo, dropMat);
+        drop.position.set(-1.25 + (Math.random() - 0.5) * 0.06, 1.1 + Math.random() * 0.28, -0.71 + (Math.random() - 0.5) * 0.06);
+        drop.userData.speed = 0.9 + Math.random() * 0.5;
+        drop.visible = false;
+        scene.add(drop);
+        waterParticles.push(drop);
+      }
+
+      // 中央藍色冷水盆 (步驟 3「泡」的位置：X = -0.1, Z = -0.62)
+      const basinGroup = new THREE.Group();
+      basinGroup.position.set(-0.1, 1.08, -0.62);
+      const basinWall = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.34, 0.24, 24, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0x0284c7, side: THREE.DoubleSide, roughness: 0.3 })
+      );
+      basinWall.position.y = 0.12;
+      basinGroup.add(basinWall);
+
+      const basinWater = new THREE.Mesh(
+        new THREE.CircleGeometry(0.39, 24),
+        new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.82, roughness: 0.1 })
+      );
+      basinWater.rotation.x = -Math.PI / 2;
+      basinWater.position.y = 0.19;
+      basinGroup.add(basinWater);
+      counterGroup.add(basinGroup);
+
+      // 冷水盆大熱區 (支援直接點擊藍色冷水盆執行步驟 3「泡」)
+      register3DHitbox(basinGroup, new THREE.Vector3(0.95, 0.55, 0.95), new THREE.Vector3(0, 0.16, 0), 'basin', '藍色冷水盆');
+
+      // 無菌紗布急救盒 (放置在流理台右側 X = 0.85, Z = -0.55，支援步驟 4「蓋」直接點擊)
+      const gauzeBoxGroup = new THREE.Group();
+      gauzeBoxGroup.position.set(0.85, 1.08, -0.55);
+      const gauzeBoxMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.38, 0.16, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 })
+      );
+      gauzeBoxMesh.position.y = 0.08;
+      gauzeBoxMesh.castShadow = true;
+      const gauzeCross1 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, 0.02, 0.14),
+        new THREE.MeshStandardMaterial({ color: 0x10b981 })
+      );
+      gauzeCross1.position.y = 0.165;
+      const gauzeCross2 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.02, 0.05),
+        new THREE.MeshStandardMaterial({ color: 0x10b981 })
+      );
+      gauzeCross2.position.y = 0.165;
+      gauzeBoxGroup.add(gauzeBoxMesh, gauzeCross1, gauzeCross2);
+      counterGroup.add(gauzeBoxGroup);
+      register3DHitbox(gauzeBoxGroup, new THREE.Vector3(0.65, 0.45, 0.65), new THREE.Vector3(0, 0.12, 0), 'gauze_box', '無菌紗布盒');
+
+      // 干擾錯誤道具 A：牙膏管 (流理台左前方 X = -0.62, Z = -0.25)
+      const toothpasteGroup = new THREE.Group();
+      toothpasteGroup.position.set(-0.62, 1.08, -0.25);
+      const tpBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.06, 0.24, 14),
+        new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.4 })
+      );
+      tpBody.rotation.z = Math.PI / 2;
+      tpBody.rotation.y = 0.4;
+      tpBody.position.y = 0.06;
+      toothpasteGroup.add(tpBody);
+      counterGroup.add(toothpasteGroup);
+      register3DHitbox(toothpasteGroup, new THREE.Vector3(0.45, 0.35, 0.45), new THREE.Vector3(0, 0.08, 0), 'myth_toothpaste', '牙膏管');
+
+      // 干擾錯誤道具 B：冰塊盒 (流理台右前方 X = 0.48, Z = -0.22)
+      const iceTrayGroup = new THREE.Group();
+      iceTrayGroup.position.set(0.48, 1.08, -0.22);
+      const iceTray = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.08, 0.16),
+        new THREE.MeshStandardMaterial({ color: 0x93c5fd, roughness: 0.2 })
+      );
+      iceTray.position.y = 0.04;
+      iceTrayGroup.add(iceTray);
+      counterGroup.add(iceTrayGroup);
+      register3DHitbox(iceTrayGroup, new THREE.Vector3(0.45, 0.35, 0.45), new THREE.Vector3(0, 0.08, 0), 'myth_ice', '冷凍冰塊盒');
+
+      // 右側熱湯鍋情境道具 (X = 1.55, Z = -0.58，含冒熱氣粒子)
+      const soupPotGroup = new THREE.Group();
+      soupPotGroup.position.set(1.55, 1.08, -0.58);
+      const potBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.24, 0.22, 20),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.3 })
+      );
+      potBody.position.y = 0.11;
+      soupPotGroup.add(potBody);
+
+      const soupSurface = new THREE.Mesh(
+        new THREE.CircleGeometry(0.24, 20),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.2 })
+      );
+      soupSurface.rotation.x = -Math.PI / 2;
+      soupSurface.position.y = 0.21;
+      soupPotGroup.add(soupSurface);
+      counterGroup.add(soupPotGroup);
+      register3DHitbox(soupPotGroup, new THREE.Vector3(0.6, 0.45, 0.6), new THREE.Vector3(0, 0.14, 0), 'myth_soup', '滾燙熱湯鍋');
+
+      // 熱湯鍋熱氣粒子
+      const steamGeo = new THREE.SphereGeometry(0.04, 8, 8);
+      const steamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 });
+      for (let i = 0; i < 10; i++) {
+        const st = new THREE.Mesh(steamGeo, steamMat);
+        st.position.set(
+          1.55 + (Math.random() - 0.5) * 0.22,
+          1.34 + Math.random() * 0.45,
+          -0.58 + (Math.random() - 0.5) * 0.22
+        );
+        st.userData.speed = 0.28 + Math.random() * 0.2;
+        scene.add(st);
+        steamParticles.push(st);
+      }
+
+      // 3. 角色模型 (站在流理台前方 Z = 0.52，面向流理台)
+      characterGroup = new THREE.Group();
+      characterGroup.position.set(-0.2, 0, 0.52);
+      scene.add(characterGroup);
+
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+      const shirtMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.6 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.5 });
+
+      // 雙腿
+      const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.82, 16), pantsMat);
+      leftLeg.position.set(-0.14, 0.41, 0);
+      leftLeg.castShadow = true;
+      const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.82, 16), pantsMat);
+      rightLeg.position.set(0.14, 0.41, 0);
+      rightLeg.castShadow = true;
+      characterGroup.add(leftLeg, rightLeg);
+
+      // 身體上衣
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.68, 0.32), shirtMat);
+      torso.position.y = 1.15;
+      torso.castShadow = true;
+      characterGroup.add(torso);
+
+      // 角色身體熱區
+      register3DHitbox(characterGroup, new THREE.Vector3(0.75, 1.55, 0.65), new THREE.Vector3(0, 0.95, 0), 'character_body', '受傷的人物');
+
+      // 頭部與表情臉孔貼圖
+      headGroup = new THREE.Group();
+      headGroup.position.set(0, 1.72, 0);
+      const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.24, 24, 24), skinMat);
+      headMesh.castShadow = true;
+      headGroup.add(headMesh);
+
+      const hairMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.248, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })
+      );
+      hairMesh.rotation.x = 0.25;
+      headGroup.add(hairMesh);
+
+      // 眼睛與眉毛
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 10), eyeMat);
+      leftEye.position.set(-0.08, 0.02, -0.22);
+      const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 10), eyeMat);
+      rightEye.position.set(0.08, 0.02, -0.22);
+      headGroup.add(leftEye, rightEye);
+      characterGroup.add(headGroup);
+
+      // 左手 (自然下垂)
+      const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.068, 0.58, 16), shirtMat);
+      leftArm.position.set(-0.36, 1.15, 0);
+      leftArm.rotation.z = -0.12;
+      leftArm.castShadow = true;
+      characterGroup.add(leftArm);
+
+      // 右手受傷手臂群組 (核心互動部位：含長袖袖管、皮膚前臂、紅腫燙傷區域、紗布)
+      injuredArmPivot = new THREE.Group();
+      injuredArmPivot.position.set(0.36, 1.4, 0);
+      characterGroup.add(injuredArmPivot);
+
+      // 皮膚前臂 (內層)
+      const bareForearm = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.58, 16), skinMat);
+      bareForearm.position.set(0, -0.24, -0.18);
+      bareForearm.rotation.x = Math.PI / 2.6;
+      bareForearm.castShadow = true;
+      injuredArmPivot.add(bareForearm);
+
+      // 手掌
+      const handMesh = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 14), skinMat);
+      handMesh.position.set(0, -0.44, -0.46);
+      injuredArmPivot.add(handMesh);
+
+      // 紅腫燙傷區塊 (在皮膚前臂上)
+      burnSpotMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.072, 0.072, 0.22, 16),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+      );
+      burnSpotMesh.position.set(0, -0.32, -0.23);
+      burnSpotMesh.rotation.x = Math.PI / 2.6;
+      injuredArmPivot.add(burnSpotMesh);
+
+      // 藍色長袖袖套 (步驟 2「脫」用剪刀剪開後會移除顯示)
+      longSleeveMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.086, 0.082, 0.54, 16),
+        shirtMat
+      );
+      longSleeveMesh.position.set(0, -0.22, -0.16);
+      longSleeveMesh.rotation.x = Math.PI / 2.6;
+      longSleeveMesh.castShadow = true;
+      injuredArmPivot.add(longSleeveMesh);
+
+      // 白色無菌紗布 (步驟 4「蓋」覆蓋傷口)
+      gauzeMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.084, 0.084, 0.26, 16),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 })
+      );
+      gauzeMesh.position.set(0, -0.32, -0.23);
+      gauzeMesh.rotation.x = Math.PI / 2.6;
+      gauzeMesh.visible = false;
+      injuredArmPivot.add(gauzeMesh);
+
+      // 受傷手臂超大觸控熱區
+      register3DHitbox(injuredArmPivot, new THREE.Vector3(0.55, 0.65, 0.75), new THREE.Vector3(0, -0.26, -0.2), 'injured_arm', '受傷的右手臂');
+
+      // 4. 3D 剪刀動畫道具
+      scissorsGroup = new THREE.Group();
+      const bladeMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.2 });
+      const handleMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 });
+      const blade1 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, 0.28), bladeMat);
+      blade1.rotation.y = 0.2;
+      const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, 0.28), bladeMat);
+      blade2.rotation.y = -0.2;
+      const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 8, 16), handleMat);
+      ring1.rotation.x = Math.PI / 2;
+      ring1.position.set(0.05, 0, 0.16);
+      const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.015, 8, 16), handleMat);
+      ring2.rotation.x = Math.PI / 2;
+      ring2.position.set(-0.05, 0, 0.16);
+      scissorsGroup.add(blade1, blade2, ring1, ring2);
+      scissorsGroup.visible = false;
+      scene.add(scissorsGroup);
+
+      // 5. 步驟 5「送」醫療院所紅十字標誌
+      hospitalSignGroup = new THREE.Group();
+      hospitalSignGroup.position.set(0, 2.35, -0.4);
+      hospitalSignGroup.visible = false;
+      const crossBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 0.9, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0xffffff })
+      );
+      const crossV = new THREE.Mesh(
+        new THREE.BoxGeometry(0.2, 0.56, 0.15),
+        new THREE.MeshStandardMaterial({ color: 0xef4444 })
+      );
+      const crossH = new THREE.Mesh(
+        new THREE.BoxGeometry(0.56, 0.2, 0.15),
+        new THREE.MeshStandardMaterial({ color: 0xef4444 })
+      );
+      hospitalSignGroup.add(crossBoard, crossV, crossH);
+      scene.add(hospitalSignGroup);
+      register3DHitbox(hospitalSignGroup, new THREE.Vector3(1.2, 1.2, 0.6), new THREE.Vector3(0, 0, 0), 'hospital_sign', '醫療院所標誌');
+
+      // 6. 發光脈衝引導光圈 (Highlight Ring) 與懸浮 3D 提示標籤
+      const ringGeo = new THREE.RingGeometry(0.18, 0.28, 32);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x10b981,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+        depthTest: false
+      });
+      highlightRingMesh = new THREE.Mesh(ringGeo, ringMat);
+      highlightRingMesh.renderOrder = 999;
+      scene.add(highlightRingMesh);
+
+      floatingPromptCanvas = document.createElement('canvas');
+      floatingPromptCanvas.width = 512;
+      floatingPromptCanvas.height = 140;
+      floatingPromptTexture = new THREE.CanvasTexture(floatingPromptCanvas);
+      const spriteMat = new THREE.SpriteMaterial({
+        map: floatingPromptTexture,
+        transparent: true,
+        depthTest: false
+      });
+      floatingPromptSprite = new THREE.Sprite(spriteMat);
+      floatingPromptSprite.scale.set(1.45, 0.4, 1);
+      floatingPromptSprite.renderOrder = 1000;
+      scene.add(floatingPromptSprite);
+
+      // 綁定滑鼠與觸控視角旋轉 + 精準點擊判定
+      canvas.addEventListener('pointerdown', (e) => {
+        isDraggingCam = true;
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+        prevPointer = { x: e.clientX, y: e.clientY };
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+          pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+          raycaster.setFromCamera(pointerNDC, camera);
+          const hits = raycaster.intersectObjects(interactiveTargets, false);
+          hoveredTarget = hits.length > 0 ? hits[0].object : null;
+          canvas.style.cursor = hoveredTarget ? 'pointer' : (isDraggingCam ? 'grabbing' : 'grab');
+        }
+
+        if (!isDraggingCam) return;
+        const dx = e.clientX - prevPointer.x;
+        const dy = e.clientY - prevPointer.y;
+        prevPointer = { x: e.clientX, y: e.clientY };
+        cameraAngle.theta = Math.max(-0.9, Math.min(1.1, cameraAngle.theta - dx * 0.006));
+        cameraAngle.phi = Math.max(0.55, Math.min(1.35, cameraAngle.phi - dy * 0.006));
+        updateCameraOrbit();
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        if (!isDraggingCam) return;
+        isDraggingCam = false;
+        canvas.style.cursor = hoveredTarget ? 'pointer' : 'grab';
+
+        const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        if (moveDist < 12) {
+          handle3DCanvasTap(e.clientX, e.clientY);
+        }
+      });
+
+      // 使用 ResizeObserver 確保 70:30 分割畫面在各種螢幕比例都能精準縮放
+      const resizeObserver = new ResizeObserver(() => {
+        if (!container || !renderer || !camera) return;
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        if (w > 0 && h > 0) {
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        }
+      });
+      resizeObserver.observe(container);
+    }
+
+    // 相容性圓角矩形繪製輔助函式 (避免舊版 Safari 不支援 ctx.roundRect)
+    function drawRoundedRectPath(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    // 更新 3D 懸浮提示標籤文字
+    function updateFloatingPromptText(text) {
+      if (!floatingPromptCanvas || !floatingPromptTexture) return;
+      const ctx = floatingPromptCanvas.getContext('2d');
+      ctx.clearRect(0, 0, 512, 140);
+
+      ctx.fillStyle = '#059669';
+      drawRoundedRectPath(ctx, 16, 16, 480, 96, 48);
+      ctx.fill();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 8;
+      ctx.stroke();
+
+      ctx.fillStyle = '#059669';
+      ctx.beginPath();
+      ctx.moveTo(236, 110);
+      ctx.lineTo(276, 110);
+      ctx.lineTo(256, 134);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 32px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 256, 65);
+
+      floatingPromptTexture.needsUpdate = true;
+    }
+
+    // 處理 3D 場景直接點擊事件
+    function handle3DCanvasTap(clientX, clientY) {
+      if (state.isLocked) return;
+      if (!document.getElementById('start-screen').classList.contains('hidden')) return;
+      if (!document.getElementById('timer-overlay').classList.contains('hidden')) return;
+      if (!document.getElementById('round-complete-overlay').classList.contains('hidden')) return;
+
+      const canvas = document.getElementById('three-canvas');
+      const rect = canvas.getBoundingClientRect();
+      pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hits = raycaster.intersectObjects(interactiveTargets, false);
+      if (hits.length === 0) return;
+
+      const hitActionId = hits[0].object.userData.actionId;
+      const step = FIRST_AID_STEPS[state.currentStepIndex];
+
+      const validTargetsByStep = {
+        0: ['injured_arm', 'character_body', 'faucet'],
+        1: ['injured_arm', 'character_body'],
+        2: ['injured_arm', 'character_body', 'basin'],
+        3: ['injured_arm', 'character_body', 'gauze_box'],
+        4: ['injured_arm', 'character_body', 'hospital_sign']
+      };
+
+      const isStepTarget = validTargetsByStep[state.currentStepIndex].includes(hitActionId);
+
+      if (state.interactionFlow === 'card_then_3d' && !state.cardSelectedForStep) {
+        playSound('gentle_retry');
+        const fbBanner = document.getElementById('feedback-banner');
+        fbBanner.className = 'rounded-2xl p-3.5 border-2 border-sky-400 bg-sky-50 text-sky-950 font-bold text-sm sm:text-base leading-snug';
+        fbBanner.innerHTML = `💡 <strong>小提醒：</strong>請先在右邊選出正確的圖卡，再點擊 3D 人物執行動作喔！`;
+        fbBanner.classList.remove('hidden');
+        speakText('請先在右邊選出正確的做法圖卡，再點擊人物執行動作喔！');
+        return;
+      }
+
+      if (isStepTarget) {
+        const correctOpt = step.options.find(o => o.isCorrect);
+        const cardEl = document.getElementById(`card-${correctOpt.id}`);
+        executeCorrectStepAction(correctOpt, cardEl);
+      } else {
+        state.isLocked = true;
+        setTimeout(() => { state.isLocked = false; }, 420);
+
+        playSound('gentle_retry');
+        state.animState.headShakeTime = 0.55;
+
+        const mythMessages = {
+          myth_toothpaste: '哎呀！那是牙膏，不能塗在燙傷傷口上喔！請點擊受傷的手臂進行正確急救。',
+          myth_ice: '小心喔！那是冷凍冰塊，直接冰敷會凍傷皮膚！請點擊受傷的手臂。',
+          myth_soup: '那是滾燙的熱湯鍋，不要靠近喔！請點擊受傷的手臂進行急救。',
+          faucet: '現在已經沖過水囉，請點擊受傷的手臂繼續下一個步驟！',
+          basin: '現在還不是泡冷水盆的步驟喔，請先點擊受傷的手臂！',
+          gauze_box: '傷口還沒處理好，還不能蓋紗布喔！請先點擊受傷的手臂。'
+        };
+        const msg = mythMessages[hitActionId] || `現在是「${step.title}」，請直接點擊 3D 人物受傷的手臂來執行喔！`;
+
+        const fbBanner = document.getElementById('feedback-banner');
+        fbBanner.className = 'rounded-2xl p-3.5 border-2 border-amber-400 bg-amber-50 text-amber-950 font-bold text-sm sm:text-base leading-snug';
+        fbBanner.innerHTML = `💡 <strong>溫馨提醒：</strong>${msg}`;
+        fbBanner.classList.remove('hidden');
+
+        if (state.autoExplainMyth) {
+          speakText(msg);
+        }
+      }
+    }
+
+    function updateCameraOrbit() {
+      if (!camera) return;
+      const target = new THREE.Vector3(-0.25, 1.18, -0.2);
+      camera.position.x = target.x + cameraAngle.radius * Math.sin(cameraAngle.phi) * Math.sin(cameraAngle.theta);
+      camera.position.y = target.y + cameraAngle.radius * Math.cos(cameraAngle.phi);
+      camera.position.z = target.z + cameraAngle.radius * Math.sin(cameraAngle.phi) * Math.cos(cameraAngle.theta);
+      camera.lookAt(target);
+    }
+
+    function reset3DSceneForNewRound() {
+      state.animState.waterFlowing = false;
+      state.animState.scissorsActive = false;
+      state.animState.scissorsProgress = 0;
+      state.animState.sleeveCut = false;
+      state.animState.gauzeVisible = false;
+      state.animState.hospitalMode = false;
+      state.animState.headShakeTime = 0;
+
+      if (characterGroup) characterGroup.position.set(0.2, 0, 0.52);
+      if (injuredArmPivot) injuredArmPivot.rotation.set(0, 0, 0.15);
+      if (longSleeveMesh) longSleeveMesh.visible = true;
+      if (gauzeMesh) gauzeMesh.visible = false;
+      if (scissorsGroup) scissorsGroup.visible = false;
+      if (hospitalSignGroup) hospitalSignGroup.visible = false;
+      waterParticles.forEach(p => { p.visible = false; });
+    }
+
+    function update3DSceneForStep(stepIdx, actionExecuted) {
+      if (!characterGroup) return;
+
+      if (stepIdx === 0) {
+        characterGroup.position.set(-1.15, 0, 0.25);
+        injuredArmPivot.rotation.set(-0.28, 0.12, 0.05);
+        state.animState.waterFlowing = actionExecuted;
+        waterParticles.forEach(p => { p.visible = actionExecuted; });
+      } else if (stepIdx === 1) {
+        state.animState.waterFlowing = false;
+        waterParticles.forEach(p => { p.visible = false; });
+        characterGroup.position.set(-0.55, 0, 0.42);
+        injuredArmPivot.rotation.set(0.1, -0.25, 0.18);
+        if (actionExecuted) {
+          state.animState.scissorsActive = true;
+          state.animState.scissorsProgress = 0;
+          scissorsGroup.visible = true;
+        }
+      } else if (stepIdx === 2) {
+        longSleeveMesh.visible = false;
+        scissorsGroup.visible = false;
+        characterGroup.position.set(-0.1, 0, 0.26);
+        injuredArmPivot.rotation.set(-0.42, 0, 0.05);
+      } else if (stepIdx === 3) {
+        characterGroup.position.set(0.25, 0, 0.42);
+        injuredArmPivot.rotation.set(0.08, -0.2, 0.12);
+        if (actionExecuted) {
+          gauzeMesh.visible = true;
+          state.animState.gauzeVisible = true;
+        }
+      } else if (stepIdx === 4) {
+        characterGroup.position.set(0, 0, 0.48);
+        injuredArmPivot.rotation.set(0.15, -0.3, 0.15);
+        if (actionExecuted) {
+          hospitalSignGroup.visible = true;
+          state.animState.hospitalMode = true;
+        }
+      }
+    }
+
+    let lastAnimTime = 0;
+    function animateThreeLoop(time) {
+      requestAnimationFrame(animateThreeLoop);
+      const dt = Math.min((time - lastAnimTime) / 1000, 0.05);
+      lastAnimTime = time;
+
+      // 1. 水龍頭流水動畫
+      if (state.animState.waterFlowing) {
+        waterParticles.forEach(p => {
+          p.position.y -= p.userData.speed * dt;
+          if (p.position.y < 1.08) {
+            p.position.y = 1.38;
+          }
+        });
+      }
+
+      // 1.5 熱湯鍋持續冒熱氣粒子動畫
+      steamParticles.forEach(st => {
+        st.position.y += st.userData.speed * dt;
+        if (st.position.y > 1.85) {
+          st.position.y = 1.32;
+        }
+      });
+
+      // 2. 剪刀剪開長袖動畫
+      if (state.animState.scissorsActive && scissorsGroup && injuredArmPivot) {
+        state.animState.scissorsProgress += dt * 1.4;
+        const armWorldPos = new THREE.Vector3();
+        injuredArmPivot.getWorldPosition(armWorldPos);
+        scissorsGroup.position.set(
+          armWorldPos.x + 0.08,
+          armWorldPos.y - 0.22 + Math.sin(state.animState.scissorsProgress * 12) * 0.04,
+          armWorldPos.z - 0.18 + Math.cos(state.animState.scissorsProgress * 6) * 0.08
+        );
+        if (state.animState.scissorsProgress >= 1.0) {
+          state.animState.scissorsActive = false;
+          scissorsGroup.visible = false;
+          longSleeveMesh.visible = false;
+        }
+      }
+
+      // 3. 醫療十字標誌旋轉慶祝動畫
+      if (hospitalSignGroup && hospitalSignGroup.visible) {
+        hospitalSignGroup.rotation.y += dt * 1.8;
+        hospitalSignGroup.position.y = 2.35 + Math.sin(time * 0.004) * 0.08;
+      }
+
+      // 4. 人物誤觸道具時的溫和搖頭動畫
+      if (state.animState.headShakeTime > 0 && headGroup) {
+        state.animState.headShakeTime = Math.max(0, state.animState.headShakeTime - dt);
+        headGroup.rotation.y = Math.sin(time * 0.03) * 0.32;
+      } else if (headGroup) {
+        headGroup.rotation.y = 0;
+      }
+
+      // 5. 更新 3D 目標發光脈衝光圈與懸浮提示標籤位置
+      if (highlightRingMesh && floatingPromptSprite && injuredArmPivot) {
+        const isOverlayOpen =
+          !document.getElementById('start-screen').classList.contains('hidden') ||
+          !document.getElementById('timer-overlay').classList.contains('hidden') ||
+          !document.getElementById('round-complete-overlay').classList.contains('hidden');
+
+        const shouldShow3DGuide =
+          !isOverlayOpen &&
+          !state.isLocked &&
+          (state.mode === 'learning' || state.interactionFlow === 'dual' || state.cardSelectedForStep);
+
+        highlightRingMesh.visible = shouldShow3DGuide;
+        floatingPromptSprite.visible = shouldShow3DGuide;
+
+        if (shouldShow3DGuide) {
+          const worldArmPos = new THREE.Vector3();
+          injuredArmPivot.getWorldPosition(worldArmPos);
+          worldArmPos.y -= 0.24;
+          worldArmPos.z -= 0.16;
+
+          highlightRingMesh.position.copy(worldArmPos);
+          highlightRingMesh.lookAt(camera.position);
+          const pulseScale = 1 + Math.sin(time * 0.007) * 0.22;
+          highlightRingMesh.scale.set(pulseScale, pulseScale, 1);
+
+          floatingPromptSprite.position.set(
+            worldArmPos.x,
+            worldArmPos.y + 0.56 + Math.sin(time * 0.005) * 0.04,
+            worldArmPos.z
+          );
+        }
+      }
+
+      if (renderer && scene && camera) {
+        renderer.render(scene, camera);
+      }
+    }
+
+    // =========================================================================
+    // 8. 核心遊戲流程與工作分析控制面板渲染
+    // =========================================================================
+    function startGame(selectedMode) {
+      clearAsyncTimers();
+      state.mode = selectedMode;
+      state.currentRound = 1;
+      state.currentStepIndex = 0;
+      state.isLocked = false;
+
+      const modeLabels = {
+        learning: '🌟 學習模式',
+        practice: '🎯 練習模式',
+        challenge: '🏆 挑戰模式'
+      };
+      document.getElementById('hud-mode-badge').textContent = modeLabels[selectedMode];
+      document.getElementById('start-screen').classList.add('hidden');
+      document.getElementById('round-complete-overlay').classList.add('hidden');
+      document.getElementById('timer-overlay').classList.add('hidden');
+
+      startNewRound();
+    }
+
+    function startNewRound() {
+      clearAsyncTimers();
+      state.currentStepIndex = 0;
+      state.isLocked = false;
+      document.getElementById('hud-round-badge').textContent = `第 ${state.currentRound} / ${state.totalRounds} 回合`;
+      document.getElementById('round-complete-overlay').classList.add('hidden');
+      reset3DSceneForNewRound();
+      renderCurrentStep(true);
+    }
+
+    function renderStepPills() {
+      const container = document.getElementById('step-pills-container');
+      container.innerHTML = FIRST_AID_STEPS.map((step, idx) => {
+        let styleClass = 'bg-slate-200 text-slate-500 border-slate-300';
+        if (idx < state.currentStepIndex) {
+          styleClass = 'bg-emerald-500 text-white border-emerald-600';
+        } else if (idx === state.currentStepIndex) {
+          styleClass = 'bg-sky-600 text-white border-sky-700 ring-2 ring-sky-300';
+        }
+        return `
+          <div class="py-2 px-1 rounded-xl border-2 text-center font-black text-xs sm:text-sm ${styleClass}">
+            ${idx < state.currentStepIndex ? '✓ ' : ''}${step.shortLabel}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderCurrentStep(shouldSpeak = true) {
+      const step = FIRST_AID_STEPS[state.currentStepIndex];
+      state.cardSelectedForStep = false;
+      renderStepPills();
+
+      const actionLabels3D = [
+        '👆 點擊人物手臂沖冷水',
+        '👆 點擊手臂剪開長袖',
+        '👆 點擊手臂泡冷水盆',
+        '👆 點擊手臂蓋上紗布',
+        '👆 點擊人物送醫治療'
+      ];
+      updateFloatingPromptText(actionLabels3D[state.currentStepIndex] || '👆 點擊人物執行');
+
+      const subHintEl = document.getElementById('step-3d-subhint');
+      if (subHintEl) {
+        subHintEl.textContent = state.interactionFlow === 'card_then_3d'
+          ? '步驟：先選下方正確圖卡 ➔ 再點左側 3D 人物執行'
+          : '可直接點擊左側 3D 人物手臂 或 點選下方圖卡';
+      }
+
+      document.getElementById('step-counter-text').textContent = `步驟 ${state.currentStepIndex + 1} / 5`;
+      document.getElementById('step-badge').textContent = step.title;
+      document.getElementById('step-question').textContent = step.question;
+      document.getElementById('scene-emoji').textContent = step.sceneEmoji;
+      document.getElementById('scene-caption-text').textContent = step.sceneCaption;
+
+      // 學習模式顯示提示框，練習與挑戰模式隱藏
+      const hintBox = document.getElementById('learning-hint-box');
+      if (state.mode === 'learning') {
+        hintBox.classList.remove('hidden');
+        document.getElementById('learning-hint-text').textContent = step.hint;
+      } else {
+        hintBox.classList.add('hidden');
+      }
+
+      // 隱藏前一題回饋橫幅
+      const fbBanner = document.getElementById('feedback-banner');
+      fbBanner.classList.add('hidden');
+
+      // 準備本題選項清單 (依據模式與老師設定決定是否混入錯誤迷思選項)
+      let displayOptions = [...step.options];
+      if (!state.enableMythOptions && state.mode !== 'challenge') {
+        displayOptions = displayOptions.filter(o => o.isCorrect);
+      } else if (state.mode === 'learning') {
+        const correctOpt = displayOptions.find(o => o.isCorrect);
+        const mythOpt = displayOptions.find(o => !o.isCorrect);
+        displayOptions = mythOpt ? [correctOpt, mythOpt] : [correctOpt];
+      }
+
+      // 練習與挑戰模式打亂選項順序
+      if (state.mode !== 'learning') {
+        displayOptions.sort(() => Math.random() - 0.5);
+      }
+
+      const optionsContainer = document.getElementById('options-container');
+      optionsContainer.innerHTML = displayOptions.map(opt => {
+        const highlightClass = (state.mode === 'learning' && opt.isCorrect) ? 'learning-highlight' : 'bg-white border-slate-300 hover:border-sky-400';
+        return `
+          <button
+            type="button"
+            id="card-${opt.id}"
+            onclick="handleOptionClick('${opt.id}')"
+            class="option-card w-full p-3.5 rounded-2xl border-3 ${highlightClass} shadow-sm flex items-center gap-3.5 text-left cursor-pointer"
+          >
+            ${SVG_ICONS[opt.icon] || ''}
+            <div class="flex-1 min-w-0">
+              <div class="font-black text-slate-900 text-base sm:text-lg leading-snug">
+                ${opt.label}
+              </div>
+              <div class="text-slate-600 font-bold text-xs sm:text-sm mt-0.5 leading-snug">
+                ${opt.isCorrect ? opt.subLabel : (state.mode === 'learning' ? opt.subLabel : '點選這個做法')}
+              </div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      // 準備 3D 場景站位 (動作尚未執行)
+      update3DSceneForStep(state.currentStepIndex, false);
+
+      if (shouldSpeak) {
+        speakText(`${step.title}。${step.question}`);
+      }
+    }
+
+    function handleOptionClick(optionId) {
+      if (state.isLocked) return;
+
+      const step = FIRST_AID_STEPS[state.currentStepIndex];
+      const opt = step.options.find(o => o.id === optionId);
+      if (!opt) return;
+
+      const cardEl = document.getElementById(`card-${optionId}`);
+      const fbBanner = document.getElementById('feedback-banner');
+
+      if (!opt.isCorrect) {
+        // 400ms 防連點鎖定
+        state.isLocked = true;
+        setTimeout(() => { state.isLocked = false; }, 420);
+
+        playSound('gentle_retry');
+        state.animState.headShakeTime = 0.5;
+        if (cardEl) {
+          cardEl.classList.remove('shake-card');
+          void cardEl.offsetWidth;
+          cardEl.classList.add('shake-card');
+          cardEl.style.borderColor = '#f59e0b';
+          cardEl.style.backgroundColor = '#fffbeb';
+        }
+
+        fbBanner.className = 'rounded-2xl p-3.5 border-2 border-amber-400 bg-amber-50 text-amber-950 font-bold text-sm sm:text-base leading-snug';
+        fbBanner.innerHTML = `💡 <strong>想一想：</strong>${opt.feedback}`;
+        fbBanner.classList.remove('hidden');
+
+        if (state.autoExplainMyth) {
+          speakText(opt.feedback);
+        }
+        return;
+      }
+
+      // 選到正確選項
+      if (state.interactionFlow === 'card_then_3d' && !state.cardSelectedForStep) {
+        state.cardSelectedForStep = true;
+        playSound('correct');
+        if (cardEl) {
+          cardEl.style.borderColor = '#10b981';
+          cardEl.style.backgroundColor = '#ecfdf5';
+        }
+
+        fbBanner.className = 'rounded-2xl p-3.5 border-2 border-emerald-400 bg-emerald-50 text-emerald-950 font-bold text-sm sm:text-base leading-snug';
+        fbBanner.innerHTML = `👆 <strong>選對了！</strong>現在請直接點擊左邊 3D 人物受傷的手臂來執行動作！`;
+        fbBanner.classList.remove('hidden');
+
+        updateFloatingPromptText('👆 請點我執行急救動作！');
+        speakText('選對了！現在請直接點擊左邊畫面中的人物手臂，幫他執行急救動作！');
+        return;
+      }
+
+      executeCorrectStepAction(opt, cardEl);
+    }
+
+    // 執行正確急救動作 (可由右側圖卡或直接點擊 3D 人物/道具共同觸發)
+    function executeCorrectStepAction(opt, cardEl) {
+      const step = FIRST_AID_STEPS[state.currentStepIndex];
+      const fbBanner = document.getElementById('feedback-banner');
+
+      playSound('correct');
+      if (step.id === 'remove') playSound('snip');
+
+      if (cardEl) {
+        cardEl.style.borderColor = '#10b981';
+        cardEl.style.backgroundColor = '#ecfdf5';
+      }
+
+      fbBanner.className = 'rounded-2xl p-3.5 border-2 border-emerald-400 bg-emerald-50 text-emerald-950 font-bold text-sm sm:text-base leading-snug';
+      fbBanner.innerHTML = `🌟 <strong>太棒了！</strong>${opt.feedback}`;
+      fbBanner.classList.remove('hidden');
+
+      update3DSceneForStep(state.currentStepIndex, true);
+
+      if (step.hasTimer) {
+        speakText(`${opt.feedback} 開始計時 15 分鐘。`);
+        runSimulated15MinTimer(step, () => {
+          advanceToNextStep();
+        });
+      } else {
+        speakText(opt.feedback);
+        state.isLocked = true;
+        state.activeStepTimeout = setTimeout(() => {
+          state.activeStepTimeout = null;
+          state.isLocked = false;
+          advanceToNextStep();
+        }, 1800);
+      }
+    }
+
+    // 快速模擬 15 分鐘倒數計時器 (預設 5 秒從 00:00 跑到 15:00)
+    function runSimulated15MinTimer(step, onComplete) {
+      clearAsyncTimers();
+      state.isLocked = true;
+      const overlay = document.getElementById('timer-overlay');
+      const clockText = document.getElementById('timer-clock-text');
+      const progressBar = document.getElementById('timer-progress-bar');
+
+      document.getElementById('timer-icon').textContent = step.timerIcon;
+      document.getElementById('timer-title').textContent = step.timerTitle;
+      clockText.textContent = '00 分 00 秒';
+      progressBar.style.width = '0%';
+      overlay.classList.remove('hidden');
+
+      const totalRealMs = state.timerDuration * 1000;
+      const targetSimSeconds = 15 * 60;
+      const startTime = performance.now();
+
+      state.activeTimerInterval = setInterval(() => {
+        const elapsed = performance.now() - startTime;
+        const ratio = Math.min(1, elapsed / totalRealMs);
+        const currentSimSec = Math.floor(ratio * targetSimSeconds);
+
+        const mins = String(Math.floor(currentSimSec / 60)).padStart(2, '0');
+        const secs = String(currentSimSec % 60).padStart(2, '0');
+        clockText.textContent = `${mins} 分 ${secs} 秒`;
+        progressBar.style.width = `${Math.round(ratio * 100)}%`;
+
+        if (ratio >= 1) {
+          clearAsyncTimers();
+          clockText.textContent = '15 分 00 秒';
+          progressBar.style.width = '100%';
+          playSound('correct');
+          state.activeStepTimeout = setTimeout(() => {
+            state.activeStepTimeout = null;
+            overlay.classList.add('hidden');
+            state.isLocked = false;
+            onComplete();
+          }, 550);
+        }
+      }, 40);
+    }
+
+    function advanceToNextStep() {
+      if (state.currentStepIndex < FIRST_AID_STEPS.length - 1) {
+        state.currentStepIndex += 1;
+        renderCurrentStep(true);
+      } else {
+        state.currentStepIndex = FIRST_AID_STEPS.length;
+        renderStepPills();
+        playSound('complete');
+
+        const isAllRoundsDone = state.currentRound >= state.totalRounds;
+        const primaryBtn = document.getElementById('complete-primary-btn');
+        const titleEl = document.getElementById('complete-title');
+        const descEl = document.getElementById('complete-desc');
+
+        if (isAllRoundsDone) {
+          titleEl.textContent = '🏆 恭喜完成全部急救訓練！';
+          descEl.textContent = `你已經完整通過 ${state.totalRounds} 次「沖、脫、泡、蓋、送」燙傷急救演練，是真正的急救小達人！`;
+          primaryBtn.textContent = '重新再玩一次 ➔';
+        } else {
+          titleEl.textContent = `🌟 完成第 ${state.currentRound} 回合急救演練！`;
+          descEl.textContent = `還有 ${state.totalRounds - state.currentRound} 回合練習，準備好繼續挑戰下一回合了嗎？`;
+          primaryBtn.textContent = `進入第 ${state.currentRound + 1} 回合 ➔`;
+        }
+
+        document.getElementById('round-complete-overlay').classList.remove('hidden');
+        speakText(titleEl.textContent + '。' + descEl.textContent);
+      }
+    }
+
+    function handleNextRoundOrHome() {
+      if (state.currentRound < state.totalRounds) {
+        state.currentRound += 1;
+      } else {
+        state.currentRound = 1;
+      }
+      startNewRound();
+    }
+
+    // =========================================================================
+    // 9. 頁面初始化 (確保重新整理時乾淨啟動)
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.getVoices();
+        window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+      }
+      initThreeScene();
+      requestAnimationFrame(animateThreeLoop);
+    });
+  </script>
+</body>
+</html>
